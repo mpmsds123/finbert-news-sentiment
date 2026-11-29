@@ -119,8 +119,10 @@ def main(folder, out):
     prices = quotes.pivot(index="trading_date", columns="stock", values="close").sort_index()
     prices.index = pd.to_datetime(prices.index).tz_localize(None).normalize()
     news = normalize(pd.read_parquet(folder / "sentiment_final.parquet")).drop_duplicates(["date","stock","title","sentiment"])
-    if news.duplicated(["date","stock","title"]).any() or not news.sentiment.between(-1,1).all():
+    grouped = news.groupby(KEY, as_index=True).sentiment
+    if (grouped.max() - grouped.min()).gt(1e-6).any() or not news.sentiment.between(-1,1).all():
         raise ValueError("Conflicting or invalid sentiment scores")
+    news = grouped.mean().reset_index()
     cal = mcal.get_calendar("NYSE")
     schedule = cal.schedule(prices.index.min(), prices.index.max())
     prices = prices.reindex(schedule.index).where(lambda x: np.isfinite(x) & (x>0))
@@ -155,3 +157,4 @@ if __name__ == "__main__":
     cli.add_argument("output", type=Path)
     args = cli.parse_args()
     main(args.folder, args.output)
+
